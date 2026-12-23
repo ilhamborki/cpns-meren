@@ -13,19 +13,53 @@ function simpan() {
   catch { /* Latihan tetap berjalan ketika penyimpanan browser diblokir. */ }
 }
 function beranda() {
+  const daftar = Array.from({length:10}, (_, i) => {
+    const sesi = baca(i+1);
+    const jumlah = sesi?.jawaban.filter(x=>x !== null).length ?? 0;
+    return {
+      nomor: i+1, nama: 'Paket ' + String(i+1).padStart(2,'0'),
+      jumlah, aktif: sesi && !sesi.selesai, selesai: sesi?.selesai,
+      aksi: sesi?.selesai ? 'Lihat hasil' : sesi ? 'Lanjutkan latihan' : 'Mulai latihan'
+    };
+  });
+  let indeks = Math.max(0, daftar.findIndex(p=>p.aktif));
+  if (!daftar[indeks].aktif) indeks = Math.max(0, daftar.findIndex(p=>!p.selesai));
   app.innerHTML = `
-    <section class="hero">
-      <h1>Latihan SKD CPNS</h1>
-      <p>Kerjakan 10 paket latihan, masing-masing berisi 100 soal. Lihat skor dan pembahasan setelah menyelesaikan paket.</p>
-      <div class="sections">${bagian.map(([id,nama,jumlah])=>`<span title="${nama}">${jumlah} ${id}</span>`).join('')}</div>
+    <section class="hero" aria-label="Sorotan paket">
+      <div id="sorotan" aria-live="polite"></div>
+      <div class="controls">
+        <button aria-label="Paket sebelumnya">←</button>
+        <span id="urutan"></span>
+        <button aria-label="Paket berikutnya">→</button>
+      </div>
     </section>
-    <h2>Pilih paket</h2>
-    <div class="grid">${Array.from({length:10}, (_, i) => {
-      const nomor = i + 1;
-      const tersimpan = baca(nomor);
-      const status = tersimpan?.selesai ? 'Lihat hasil' : tersimpan ? 'Lanjutkan latihan' : 'Mulai latihan';
-      return `<button type="button" class="card" data-paket="${nomor}"><strong>Paket ${String(nomor).padStart(2,'0')}</strong><small>${status}</small></button>`;
-    }).join('')}</div>`;
+    <div class="exam-title"><h2>Semua paket</h2><small class="muted">${daftar.filter(p=>p.selesai).length} dari 10 selesai</small></div>
+    <div class="grid">${daftar.map(p => `
+      <button type="button" class="card" data-paket="${p.nomor}">
+        <strong>${p.nama}</strong>
+        <small>${p.selesai?'Selesai ✓':p.jumlah+' / 100 dijawab'}</small>
+        <progress aria-label="Jawaban ${p.nama}" value="${p.jumlah}" max="100"></progress>
+        <span>${p.aksi} ↗</span>
+      </button>`).join('')}</div>`;
+  function sorot() {
+    const p = daftar[indeks];
+    document.querySelector('#sorotan').innerHTML = `
+      <div class="glyph" aria-hidden="true">${p.nama.slice(-2)}</div>
+      <b class="label">LATIHAN SKD CPNS</b>
+      <h1>${p.nama}</h1>
+      <div class="sections">${bagian.map(([id,nama,jumlah])=>`<span title="${nama}">${jumlah} ${id}</span>`).join('')}</div>
+      <p>${p.selesai?'Lihat skor dan pelajari pembahasan tiap soal.':p.aktif?p.jumlah+' dari 100 soal sudah dijawab. Lanjutkan dari posisi terakhir.':'Kerjakan 100 soal, lalu cek skor dan pembahasanmu.'}</p>
+      <button class="primary" data-paket="${p.nomor}">${p.aksi} →</button>`;
+    document.querySelector('#urutan').textContent = (indeks+1)+' / '+daftar.length;
+  }
+  app.querySelectorAll('.controls button').forEach((button,i)=>{
+    button.onclick = () => {
+      indeks = (indeks + (i ? 1 : -1) + daftar.length) % daftar.length;
+      sorot();
+    };
+  });
+  sorot();
+  window.scrollTo(0,0);
 }
 function mulai(nomor, ulang = false) {
   paket = nomor;
@@ -73,7 +107,7 @@ function tampil(fokus = false) {
 }
 app.addEventListener('click', event => {
   const tombol = event.target.closest('button');
-  if (!tombol || tombol.disabled) return;
+  if (!tombol || tombol.disabled || tombol.closest('.controls')) return;
   const {paket: nomor, pilih, ke, aksi} = tombol.dataset;
   if (nomor !== undefined) return mulai(Number(nomor));
   if (aksi === 'ulang') {
